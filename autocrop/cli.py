@@ -228,10 +228,15 @@ def cropper_array_from_pillow_image(img_orig: Image.Image) -> ImageArray:
     the first and third channels up front to keep stdin output colors stable.
     """
     oriented = ImageOps.exif_transpose(img_orig)
-    input_image = np.array(oriented)
-    if input_image.ndim == 3 and input_image.shape[2] >= 3:
-        input_image = input_image.copy()
-        input_image[:, :, [0, 2]] = input_image[:, :, [2, 0]]
+    layout = np.asarray(oriented.crop((0, 0, oriented.width, 0)))
+    input_image = np.empty((oriented.height, *layout.shape[1:]), dtype=layout.dtype)
+    # Assign each source channel directly to its destination in the output strip.
+    channel_index = (...,)
+    if layout.ndim == 3 and layout.shape[2] >= 3:
+        channel_index = (..., [2, 1, 0, *range(3, layout.shape[2])])
+    for top in range(0, oriented.height, 32):
+        bottom = min(top + 32, oriented.height)
+        input_image[top:bottom][channel_index] = np.asarray(oriented.crop((0, top, oriented.width, bottom)))
     return input_image
 
 
